@@ -1,0 +1,102 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Termux Zsh + Oh My Zsh + Powerlevel10k Setup Script (Branded Modular)
+
+set -euo pipefail
+
+# Load shared branding
+source "$(dirname "$0")/../modules/branding.sh"
+
+# Intro branding
+show_branding_intro
+
+# === Core Setup ===
+pkg update -y && pkg upgrade -y
+pkg install -y zsh git curl
+
+# Install Oh My Zsh
+export RUNZSH=no CHSH=no
+if [ ! -d "$HOME/.oh-my-zsh" ]; then
+  echo "→ Installing Oh My Zsh..."
+  sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" || true
+else
+  echo "✔ Oh My Zsh already installed."
+fi
+
+# Install or update Powerlevel10k
+P10K_DIR="$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+if [ -d "$P10K_DIR" ]; then
+  echo "→ Updating Powerlevel10k..."
+  git -C "$P10K_DIR" pull --ff-only || true
+else
+  echo "→ Installing Powerlevel10k..."
+  git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"
+fi
+
+# Backup .zshrc
+if [ -f "$HOME/.zshrc" ] && [ ! -f "$HOME/.zshrc.bak" ]; then
+  cp ~/.zshrc ~/.zshrc.bak
+  echo "✔ Backup created: ~/.zshrc.bak"
+fi
+
+# === Interactive Theme Selection ===
+echo ""
+echo "Select your preferred Zsh theme:"
+options=("robbyrussell (default)" "agnoster" "powerlevel10k (recommended)" "random")
+select opt in "${options[@]}"; do
+  case $REPLY in
+    1) theme="robbyrussell";;
+    2) theme="agnoster";;
+    3) theme="powerlevel10k/powerlevel10k";;
+    4) theme="random";;
+    *) theme="powerlevel10k/powerlevel10k";;
+  esac
+  break
+done
+
+# Apply theme
+if grep -q "^ZSH_THEME=" ~/.zshrc; then
+  sed -i "s|^ZSH_THEME=.*|ZSH_THEME=\"$theme\"|" ~/.zshrc
+else
+  echo "ZSH_THEME=\"$theme\"" >> ~/.zshrc
+fi
+
+# === Plugin Selection ===
+echo ""
+echo "Select plugins to enable (space-separated, e.g., 'git z') [default: git]:"
+read -r plugins
+plugins=${plugins:-git}
+
+if grep -q "^plugins=" ~/.zshrc; then
+  sed -i "s|^plugins=.*|plugins=($plugins)|" ~/.zshrc
+else
+  echo "plugins=($plugins)" >> ~/.zshrc
+fi
+
+# === Fancy ls (lsd with icons) ===
+if ! command -v lsd &>/dev/null; then
+  echo "→ Installing lsd (fancy ls with icons)..."
+  pkg install -y lsd
+fi
+
+# Ensure alias in zshrc
+if ! grep -q "alias ls=" ~/.zshrc; then
+  cat << 'EOF' >> ~/.zshrc
+
+# Use lsd instead of ls, with icons
+alias ls="lsd --group-dirs=first --icon=always"
+EOF
+fi
+
+# === Termux Locale Fix ===
+if ! grep -q "LANG=en_US.UTF-8" ~/.zshrc; then
+  cat << 'EOF' >> ~/.zshrc
+
+# Fix for Termux locale
+export LANG=en_US.UTF-8
+EOF
+fi
+
+# Outro branding
+show_branding_outro
+
+exec zsh
